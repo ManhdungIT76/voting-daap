@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Voting DApp</title>
+  <!-- Dùng bản UMD cho browser -->
+  <script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; }
+    button { margin: 5px; padding: 5px 10px; }
+    .candidate { margin: 10px 0; }
+  </style>
+</head>
+<body>
+  <h1>Voting DApp</h1>
+  <button onclick="connectWallet()">🔗 Kết nối ví</button>
+  <p id="wallet"></p>
+
+  <h2>Danh sách ứng viên</h2>
+  <div id="candidates"></div>
+
+  <h2>Kết quả</h2>
+  <ul id="results"></ul>
+
+  <script>
+    // 👉 Thay bằng Contract Address sau khi deploy
+    const contractAddress = "0x9aac9f7af7522cfa5eaafba0fd2a81b99f5aa961";
+
+    // 👉 Thay bằng ABI copy từ Remix
+    const abi = [
+      {
+        "inputs": [{"internalType": "string[]","name": "_candidateNames","type": "string[]"}],
+        "stateMutability": "nonpayable","type": "constructor"
+      },
+      {
+        "inputs": [{"internalType": "uint256","name": "candidateIndex","type": "uint256"}],
+        "name": "vote","outputs": [],"stateMutability": "nonpayable","type": "function"
+      },
+      {
+        "inputs": [{"internalType": "uint256","name": "","type": "uint256"}],
+        "name": "candidates",
+        "outputs": [
+          {"internalType": "string","name": "name","type": "string"},
+          {"internalType": "uint256","name": "voteCount","type": "uint256"}
+        ],
+        "stateMutability": "view","type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "getCandidates",
+        "outputs": [{
+          "components": [
+            {"internalType": "string","name": "name","type": "string"},
+            {"internalType": "uint256","name": "voteCount","type": "uint256"}
+          ],
+          "internalType": "struct Voting.Candidate[]",
+          "name": "","type": "tuple[]"
+        }],
+        "stateMutability": "view","type": "function"
+      },
+      {
+        "inputs": [{"internalType": "address","name": "","type": "address"}],
+        "name": "hasVoted",
+        "outputs": [{"internalType": "bool","name": "","type": "bool"}],
+        "stateMutability": "view","type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "owner",
+        "outputs": [{"internalType": "address","name": "","type": "address"}],
+        "stateMutability": "view","type": "function"
+      }
+    ];
+
+    let provider, signer, contract;
+
+    async function connectWallet() {
+      if (window.ethereum) {
+        try {
+          provider = new ethers.providers.Web3Provider(window.ethereum);
+          await provider.send("eth_requestAccounts", []); // bật MetaMask
+          signer = provider.getSigner();
+          contract = new ethers.Contract(contractAddress, abi, signer);
+
+          const address = await signer.getAddress();
+          document.getElementById("wallet").innerText = "Ví: " + address;
+
+          loadCandidates();
+        } catch (err) {
+          console.error("❌ Lỗi connect:", err);
+          alert("Không thể kết nối ví: " + err.message);
+        }
+      } else {
+        alert("⚠️ Cài đặt MetaMask trước!");
+      }
+    }
+
+    async function loadCandidates() {
+      try {
+        const candidates = await contract.getCandidates();
+        const div = document.getElementById("candidates");
+        const ul = document.getElementById("results");
+        div.innerHTML = "";
+        ul.innerHTML = "";
+
+        candidates.forEach((c, i) => {
+          div.innerHTML += `
+            <div class="candidate">
+              <b>${c.name}</b> - ${c.voteCount} phiếu
+              <button onclick="vote(${i})">Vote</button>
+            </div>
+          `;
+          ul.innerHTML += `<li>${c.name}: ${c.voteCount} phiếu</li>`;
+        });
+      } catch (err) {
+        console.error("❌ Lỗi loadCandidates:", err);
+      }
+    }
+
+    async function vote(i) {
+      try {
+        const tx = await contract.vote(i);
+        await tx.wait();
+        alert("✅ Bỏ phiếu thành công!");
+        loadCandidates();
+      } catch (err) {
+        console.error("❌ Lỗi vote:", err);
+        alert("❌ Lỗi: " + err.message);
+      }
+    }
+  </script>
+</body>
+</html>
