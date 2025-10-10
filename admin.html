@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Trang Quản Trị Voting</title>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.6.0/dist/ethers.umd.min.js"></script>
+</head>
+<body>
+<h2>Quản lý Cuộc Bình Chọn - Ngôn ngữ lập trình yêu thích nhất</h2>
+
+<p><b>Địa chỉ ví:</b> <span id="account"></span></p>
+
+<h3>Tạo Cuộc Bình Chọn</h3>
+<input type="text" id="pollName" placeholder="Tên cuộc bình chọn">
+<button onclick="createPoll()">Tạo</button>
+
+<h3>Thêm Ứng Viên (Ngôn Ngữ)</h3>
+<input type="text" id="candidateName" placeholder="Tên ngôn ngữ lập trình">
+<button onclick="addCandidate()">Thêm</button>
+
+<h3>Danh sách Ứng Viên</h3>
+<table border="1" cellpadding="5">
+<thead><tr><th>ID</th><th>Tên</th><th>Số vote</th></tr></thead>
+<tbody id="candidateBody"></tbody>
+</table>
+
+<button onclick="endPoll()">Kết thúc cuộc bình chọn</button>
+
+<script>
+const contractAddress = "0xbee15688af4506447c4ed95643b43aee17af095a";
+const abi = [
+	{
+		"inputs": [
+			{
+				"internalType": "string",
+				"name": "_name",
+				"type": "string"
+			}
+		],
+		"name": "addCandidate",
+		"outputs": [],
+		"stateMutability": "nonpayable",
+		"type": "function"
+	},
+	{
+		"inputs": [],
+		"stateMutability": "nonpayable",
+		"type": "constructor"
+	},
+	{
+		"anonymous": false,
+		"inputs": [
+			{
+				"indexed": false,
+				"internalType": "uint256",
+				"name": "id",
+				"type": "uint256"
+			},
+			{
+				"indexed": false,
+				"internalType": "string",
+				"name": "name",
+				"type": "string"
+			}
+		],
+		"name": "CandidateAdded",
+		"type": "event"
+	},
+	{
+		"inputs": [
+			{
+				"internalType": "string",
+				"name": "_pollName",
+				"type": "string"
+			}
+		],
+		"name": "createPoll",
+		"outputs": [],
+		"stateMutability": "nonpayable",
+		"type": "function"
+	},
+	{
+		"inputs": [],
+		"name": "endPoll",
+		"outputs": [],
+		"stateMutability": "nonpayable",
+		"type": "function"
+	},
+	{
+		"anonymous": false,
+		"inputs": [],
+		"name": "PollClosed",
+		"type": "event"
+	},
+	{
+		"anonymous": false,
+		"inputs": [
+			{
+				"indexed": false,
+				"internalType": "string",
+				"name": "name",
+				"type": "string"
+			}
+		],
+		"name": "PollCreated",
+		"type": "event"
+	},
+	{
+		"inputs": [
+			{
+				"internalType": "uint256",
+				"name": "_candidateId",
+				"type": "uint256"
+			}
+		],
+		"name": "vote",
+		"outputs": [],
+		"stateMutability": "nonpayable",
+		"type": "function"
+	},
+	{
+		"anonymous": false,
+		"inputs": [
+			{
+				"indexed": false,
+				"internalType": "address",
+				"name": "voter",
+				"type": "address"
+			},
+			{
+				"indexed": false,
+				"internalType": "uint256",
+				"name": "candidateId",
+				"type": "uint256"
+			}
+		],
+		"name": "Voted",
+		"type": "event"
+	},
+	{
+		"inputs": [],
+		"name": "admin",
+		"outputs": [
+			{
+				"internalType": "address",
+				"name": "",
+				"type": "address"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	},
+	{
+		"inputs": [
+			{
+				"internalType": "uint256",
+				"name": "",
+				"type": "uint256"
+			}
+		],
+		"name": "candidates",
+		"outputs": [
+			{
+				"internalType": "uint256",
+				"name": "id",
+				"type": "uint256"
+			},
+			{
+				"internalType": "string",
+				"name": "name",
+				"type": "string"
+			},
+			{
+				"internalType": "uint256",
+				"name": "voteCount",
+				"type": "uint256"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	},
+	{
+		"inputs": [],
+		"name": "candidatesCount",
+		"outputs": [
+			{
+				"internalType": "uint256",
+				"name": "",
+				"type": "uint256"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	},
+	{
+		"inputs": [
+			{
+				"internalType": "uint256",
+				"name": "_id",
+				"type": "uint256"
+			}
+		],
+		"name": "getCandidate",
+		"outputs": [
+			{
+				"internalType": "uint256",
+				"name": "",
+				"type": "uint256"
+			},
+			{
+				"internalType": "string",
+				"name": "",
+				"type": "string"
+			},
+			{
+				"internalType": "uint256",
+				"name": "",
+				"type": "uint256"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	},
+	{
+		"inputs": [
+			{
+				"internalType": "uint256",
+				"name": "_id",
+				"type": "uint256"
+			}
+		],
+		"name": "getTotalVotes",
+		"outputs": [
+			{
+				"internalType": "uint256",
+				"name": "",
+				"type": "uint256"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	},
+	{
+		"inputs": [],
+		"name": "getWinner",
+		"outputs": [
+			{
+				"internalType": "string",
+				"name": "winnerName",
+				"type": "string"
+			},
+			{
+				"internalType": "uint256",
+				"name": "winnerVotes",
+				"type": "uint256"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	},
+	{
+		"inputs": [
+			{
+				"internalType": "address",
+				"name": "",
+				"type": "address"
+			}
+		],
+		"name": "hasVoted",
+		"outputs": [
+			{
+				"internalType": "bool",
+				"name": "",
+				"type": "bool"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	},
+	{
+		"inputs": [],
+		"name": "pollName",
+		"outputs": [
+			{
+				"internalType": "string",
+				"name": "",
+				"type": "string"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	},
+	{
+		"inputs": [],
+		"name": "pollOpen",
+		"outputs": [
+			{
+				"internalType": "bool",
+				"name": "",
+				"type": "bool"
+			}
+		],
+		"stateMutability": "view",
+		"type": "function"
+	}
+];
+
+let provider, signer, contract;
+
+async function connect() {
+  if (!window.ethereum) {
+    alert("Cần cài MetaMask để sử dụng!");
+    return;
+  }
+  provider = new ethers.BrowserProvider(window.ethereum);
+  await provider.send("eth_requestAccounts", []);
+  signer = await provider.getSigner();
+  document.getElementById("account").textContent = await signer.getAddress();
+  contract = new ethers.Contract(contractAddress, abi, signer);
+}
+
+async function createPoll() {
+  const name = document.getElementById("pollName").value;
+  await contract.createPoll(name);
+  alert("Đã tạo cuộc bình chọn: " + name);
+}
+
+async function addCandidate() {
+  const name = document.getElementById("candidateName").value;
+  await contract.addCandidate(name);
+  alert("Đã thêm ứng viên: " + name);
+  loadCandidates();
+}
+
+async function endPoll() {
+  await contract.endPoll();
+  alert("Cuộc bình chọn đã kết thúc.");
+}
+
+async function loadCandidates() {
+  const tbody = document.getElementById("candidateBody");
+  tbody.innerHTML = "";
+
+  try {
+    // Lấy tổng số ứng viên thực tế từ contract
+    const total = await contract.candidatesCount();
+    const totalNum = Number(total);
+
+    if (totalNum === 0) {
+      tbody.innerHTML = "<tr><td colspan='3'>Chưa có ứng viên nào</td></tr>";
+      return;
+    }
+
+    // Chỉ lặp đúng số lượng ứng viên thật
+    for (let i = 1; i <= totalNum; i++) {
+      const c = await contract.getCandidate(i);
+      const id = Number(c[0]);
+      const name = c[1];
+      const votes = Number(c[2]);
+
+      // Bỏ qua nếu tên trống (tránh dòng 0-0-0)
+      if (!name || name.trim() === "") continue;
+
+      const row = `<tr><td>${id}</td><td>${name}</td><td>${votes}</td></tr>`;
+      tbody.innerHTML += row;
+    }
+  } catch (err) {
+    console.error("Lỗi khi load ứng viên:", err);
+    tbody.innerHTML = "<tr><td colspan='3'>Không thể tải danh sách ứng viên</td></tr>";
+  }
+}
+
+
+window.addEventListener("load", async () => {
+  await connect();
+  await loadCandidates();
+});
+
+</script>
+</body>
+</html>

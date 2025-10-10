@@ -1,133 +1,116 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-  <meta charset="UTF-8">
-  <title>Voting DApp</title>
-  <!-- Dùng bản UMD cho browser -->
-  <script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js"></script>
-  <style>
-    body { font-family: Arial, sans-serif; margin: 20px; }
-    button { margin: 5px; padding: 5px 10px; }
-    .candidate { margin: 10px 0; }
-  </style>
+<meta charset="UTF-8">
+<title>Bình Chọn Ngôn Ngữ Lập Trình Yêu Thích Nhất</title>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.6.0/dist/ethers.umd.min.js"></script>
 </head>
 <body>
-  <h1>Voting DApp</h1>
-  <button onclick="connectWallet()">🔗 Kết nối ví</button>
-  <p id="wallet"></p>
+<h2>Cuộc bình chọn: Ngôn ngữ lập trình được yêu thích nhất</h2>
 
-  <h2>Danh sách ứng viên</h2>
-  <div id="candidates"></div>
+<p><b>Địa chỉ ví:</b> <span id="account"></span></p>
 
-  <h2>Kết quả</h2>
-  <ul id="results"></ul>
+<table border="1" cellpadding="5">
+  <thead>
+    <tr>
+      <th>ID</th>
+      <th>Tên Ngôn Ngữ</th>
+      <th>Số Vote</th>
+      <th>Hành Động</th>
+    </tr>
+  </thead>
+  <tbody id="candidateBody"></tbody>
+</table>
 
-  <script>
-    // 👉 Thay bằng Contract Address sau khi deploy
-    const contractAddress = "0x9aac9f7af7522cfa5eaafba0fd2a81b99f5aa961";
+<script>
+const contractAddress = "0xbee15688af4506447c4ed95643b43aee17af095a";
+const abi = [
+  {
+    "inputs": [{"internalType": "uint256","name": "_candidateId","type": "uint256"}],
+    "name": "vote","outputs": [],"stateMutability": "nonpayable","type": "function"
+  },
+  {
+    "inputs": [],"name": "candidatesCount",
+    "outputs": [{"internalType": "uint256","name": "","type": "uint256"}],
+    "stateMutability": "view","type": "function"
+  },
+  {
+    "inputs": [{"internalType": "uint256","name": "_id","type": "uint256"}],
+    "name": "getCandidate",
+    "outputs": [
+      {"internalType": "uint256","name": "","type": "uint256"},
+      {"internalType": "string","name": "","type": "string"},
+      {"internalType": "uint256","name": "","type": "uint256"}
+    ],
+    "stateMutability": "view","type": "function"
+  }
+];
 
-    // 👉 Thay bằng ABI copy từ Remix
-    const abi = [
-      {
-        "inputs": [{"internalType": "string[]","name": "_candidateNames","type": "string[]"}],
-        "stateMutability": "nonpayable","type": "constructor"
-      },
-      {
-        "inputs": [{"internalType": "uint256","name": "candidateIndex","type": "uint256"}],
-        "name": "vote","outputs": [],"stateMutability": "nonpayable","type": "function"
-      },
-      {
-        "inputs": [{"internalType": "uint256","name": "","type": "uint256"}],
-        "name": "candidates",
-        "outputs": [
-          {"internalType": "string","name": "name","type": "string"},
-          {"internalType": "uint256","name": "voteCount","type": "uint256"}
-        ],
-        "stateMutability": "view","type": "function"
-      },
-      {
-        "inputs": [],
-        "name": "getCandidates",
-        "outputs": [{
-          "components": [
-            {"internalType": "string","name": "name","type": "string"},
-            {"internalType": "uint256","name": "voteCount","type": "uint256"}
-          ],
-          "internalType": "struct Voting.Candidate[]",
-          "name": "","type": "tuple[]"
-        }],
-        "stateMutability": "view","type": "function"
-      },
-      {
-        "inputs": [{"internalType": "address","name": "","type": "address"}],
-        "name": "hasVoted",
-        "outputs": [{"internalType": "bool","name": "","type": "bool"}],
-        "stateMutability": "view","type": "function"
-      },
-      {
-        "inputs": [],
-        "name": "owner",
-        "outputs": [{"internalType": "address","name": "","type": "address"}],
-        "stateMutability": "view","type": "function"
-      }
-    ];
+let provider, signer, contract;
 
-    let provider, signer, contract;
+async function connect() {
+  if (!window.ethereum) {
+    alert("Cần cài MetaMask để sử dụng!");
+    return;
+  }
+  provider = new ethers.BrowserProvider(window.ethereum);
+  await provider.send("eth_requestAccounts", []);
+  signer = await provider.getSigner();
+  document.getElementById("account").textContent = await signer.getAddress();
+  contract = new ethers.Contract(contractAddress, abi, signer);
+  await loadCandidates();
+}
 
-    async function connectWallet() {
-      if (window.ethereum) {
-        try {
-          provider = new ethers.providers.Web3Provider(window.ethereum);
-          await provider.send("eth_requestAccounts", []); // bật MetaMask
-          signer = provider.getSigner();
-          contract = new ethers.Contract(contractAddress, abi, signer);
+async function loadCandidates() {
+  const tbody = document.getElementById("candidateBody");
+  tbody.innerHTML = "";
 
-          const address = await signer.getAddress();
-          document.getElementById("wallet").innerText = "Ví: " + address;
+  try {
+    const total = await contract.candidatesCount();
+    const totalNum = Number(total);
 
-          loadCandidates();
-        } catch (err) {
-          console.error("❌ Lỗi connect:", err);
-          alert("Không thể kết nối ví: " + err.message);
-        }
-      } else {
-        alert("⚠️ Cài đặt MetaMask trước!");
-      }
+    if (totalNum === 0) {
+      tbody.innerHTML = "<tr><td colspan='4'>Chưa có ứng viên nào</td></tr>";
+      return;
     }
 
-    async function loadCandidates() {
-      try {
-        const candidates = await contract.getCandidates();
-        const div = document.getElementById("candidates");
-        const ul = document.getElementById("results");
-        div.innerHTML = "";
-        ul.innerHTML = "";
+    for (let i = 1; i <= totalNum; i++) {
+      const c = await contract.getCandidate(i);
+      const id = Number(c[0]);
+      const name = c[1];
+      const votes = Number(c[2]);
 
-        candidates.forEach((c, i) => {
-          div.innerHTML += `
-            <div class="candidate">
-              <b>${c.name}</b> - ${c.voteCount} phiếu
-              <button onclick="vote(${i})">Vote</button>
-            </div>
-          `;
-          ul.innerHTML += `<li>${c.name}: ${c.voteCount} phiếu</li>`;
-        });
-      } catch (err) {
-        console.error("❌ Lỗi loadCandidates:", err);
-      }
-    }
+      // Bỏ qua nếu tên trống
+      if (!name || name.trim() === "") continue;
 
-    async function vote(i) {
-      try {
-        const tx = await contract.vote(i);
-        await tx.wait();
-        alert("✅ Bỏ phiếu thành công!");
-        loadCandidates();
-      } catch (err) {
-        console.error("❌ Lỗi vote:", err);
-        alert("❌ Lỗi: " + err.message);
-      }
+      const row = `
+        <tr>
+          <td>${id}</td>
+          <td>${name}</td>
+          <td>${votes}</td>
+          <td><button onclick="vote(${id})">Vote</button></td>
+        </tr>`;
+      tbody.innerHTML += row;
     }
-  </script>
+  } catch (err) {
+    console.error("Lỗi khi tải ứng viên:", err);
+    tbody.innerHTML = "<tr><td colspan='4'>Không thể tải danh sách ứng viên</td></tr>";
+  }
+}
+
+async function vote(id) {
+  try {
+    const tx = await contract.vote(id);
+    await tx.wait();
+    alert("✅ Cảm ơn bạn đã bình chọn cho ứng viên #" + id);
+    await loadCandidates();
+  } catch (err) {
+    console.error("Lỗi khi vote:", err);
+    alert("❌ Lỗi khi bình chọn, có thể bạn đã vote rồi hoặc cuộc bình chọn đã kết thúc.");
+  }
+}
+
+window.addEventListener("load", connect);
+</script>
 </body>
 </html>
